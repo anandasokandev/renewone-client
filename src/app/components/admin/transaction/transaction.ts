@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
@@ -50,8 +50,24 @@ export class Transaction implements OnInit {
   readonly enquiryIdFilter = signal('');
   readonly employeeIdFilter = signal('');
   readonly manualModalOpen = signal(false);
+  readonly showMoreFilters = signal(false);
   readonly sortBy = signal<'date' | 'amount'>('date');
   readonly sortOrder = signal<'asc' | 'desc'>('desc');
+
+  readonly hasAdvancedFilters = computed(() => {
+    return !!(
+      this.minAmount() ||
+      this.maxAmount() ||
+      this.userIdFilter() ||
+      this.vendorIdFilter() ||
+      this.policyPaymentIdFilter() ||
+      this.transactionIdFilter() ||
+      this.enquiryIdFilter() ||
+      this.employeeIdFilter() ||
+      this.sortBy() !== 'date' ||
+      this.sortOrder() !== 'desc'
+    );
+  });
   readonly manualForm = this.formBuilder.group({
     bankAccountId: ['', Validators.required],
     transactionType: ['Debit' as 'Credit' | 'Debit', Validators.required],

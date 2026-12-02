@@ -1,1 +1,615 @@
-<p>admin-dashboard works!</p>
+<div class="carbon-admin-dashboard">
+  <!-- Top Command Header Bar -->
+  <header class="dashboard-header">
+    <div class="header-main">
+      <div class="title-row">
+        <h1 class="page-title">Admin Dashboard</h1>
+        <span class="role-badge" [class.badge-superadmin]="isSuperAdmin()" [class.badge-supervisor]="isSupervisor()" [class.badge-employee]="isAdminEmployee()">
+          {{ roleBadgeLabel() }}
+        </span>
+      </div>
+      <p class="header-subtitle">
+        @if (isSuperAdmin()) {
+          Organizational health, business profitability, and agency network oversight.
+        } @else if (isSupervisor()) {
+          Team workload allocation, queue throughput, and bottleneck monitoring.
+        } @else {
+          Welcome back, <span class="user-highlight">{{ currentUser()?.fullName || 'Agent' }}</span>. Your daily assignment workdesk.
+        }
+      </p>
+    </div>
+
+    <!-- Date Range Filter Bar & Refresh -->
+    <div class="header-controls">
+      <div class="date-filter-group" role="group" aria-label="Date range selection">
+        @for (opt of dateFilterOptions; track opt.value) {
+          <button
+            type="button"
+            class="date-filter-btn"
+            [class.active]="selectedDateFilter() === opt.value"
+            (click)="setDateFilter(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="refresh-btn"
+        (click)="refreshDashboard()"
+        [disabled]="isLoading() || isRefreshing()"
+        title="Refresh metrics"
+        aria-label="Refresh dashboard"
+      >
+        <span class="refresh-icon" [class.spinning]="isRefreshing()">↻</span>
+        <span class="refresh-label">Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Custom Date Range Picker Row -->
+  @if (selectedDateFilter() === DateFilterType.Custom) {
+    <div class="custom-date-bar">
+      <label class="date-field">
+        <span class="date-label">From</span>
+        <input type="date" [value]="customFromDate()" (input)="customFromDate.set($any($event.target).value)" />
+      </label>
+      <label class="date-field">
+        <span class="date-label">To</span>
+        <input type="date" [value]="customToDate()" (input)="customToDate.set($any($event.target).value)" />
+      </label>
+      <button type="button" class="btn-apply-date" (click)="applyCustomFilter()">Apply Filter</button>
+    </div>
+  }
+
+  <!-- Error Alert -->
+  @if (errorMsg()) {
+    <div class="alert-banner" role="alert">
+      <span>{{ errorMsg() }}</span>
+      <button type="button" class="btn-dismiss" (click)="errorMsg.set('')">✕</button>
+    </div>
+  }
+
+  <!-- Loading State Indicator -->
+  @if (isLoading()) {
+    <div class="loading-state" role="status">
+      <div class="spinner"></div>
+      <span>Loading dashboard metrics…</span>
+    </div>
+  }
+
+  <!-- ========================================================================= -->
+  <!-- ROLE VIEW 1: SUPERADMIN (Executive & Financial Focus)                     -->
+  <!-- ========================================================================= -->
+  @if (!isLoading() && isSuperAdmin()) {
+    <!-- SuperAdmin Metric Tiles Ribbon -->
+    <section class="metrics-ribbon" aria-label="Executive Key Performance Indicators">
+      <div class="metric-card metric-profit">
+        <div class="metric-head">
+          <span class="metric-label">Total Profit</span>
+          <span class="metric-badge-green">Net Earnings</span>
+        </div>
+        <div class="metric-value">
+          {{ executiveMetrics()?.totalProfit || 0 | currency:'INR':'symbol':'1.0-0' }}
+        </div>
+        <span class="metric-sub">From converted policies in period</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Total Enquiries</span>
+          <span class="metric-icon-pill">All</span>
+        </div>
+        <div class="metric-value">
+          {{ executiveMetrics()?.totalEnquiriesCount || enquiryMetrics()?.totalCount || 0 }}
+        </div>
+        <span class="metric-sub">Incoming volume in period</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Converted Policies</span>
+          <span class="metric-badge-blue">Issued</span>
+        </div>
+        <div class="metric-value">
+          {{ executiveMetrics()?.convertedPolicyCount || enquiryMetrics()?.convertedPolicyCount || enquiryMetrics()?.issuedPolicyCount || 0 }}
+        </div>
+        <span class="metric-sub">Conversion rate: <strong>{{ conversionRate() }}%</strong></span>
+      </div>
+
+      <div class="metric-card" [class.metric-alert]="pendingAgents().length > 0">
+        <div class="metric-head">
+          <span class="metric-label">Pending Agents</span>
+          @if (pendingAgents().length > 0) {
+            <span class="metric-badge-amber">Action Req.</span>
+          }
+        </div>
+        <div class="metric-value">
+          {{ pendingAgents().length }}
+        </div>
+        <span class="metric-sub">Self-registered awaiting approval</span>
+      </div>
+
+      <div class="metric-card" [class.metric-alert]="(executiveMetrics()?.totalUnassignedCount || enquiryMetrics()?.unassignedCount || 0) > 0">
+        <div class="metric-head">
+          <span class="metric-label">Common Queue</span>
+          <span class="metric-badge-gray">Unassigned</span>
+        </div>
+        <div class="metric-value">
+          {{ executiveMetrics()?.totalUnassignedCount || enquiryMetrics()?.unassignedCount || 0 }}
+        </div>
+        <span class="metric-sub">Awaiting staff assignment</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Active Staff</span>
+          <span class="metric-icon-pill">Team</span>
+        </div>
+        <div class="metric-value">
+          {{ staffMetrics()?.activeEmployees || 0 }} <span class="metric-dim">/ {{ staffMetrics()?.totalEmployees || 0 }}</span>
+        </div>
+        <span class="metric-sub">{{ staffMetrics()?.totalActiveTask || 0 }} active tasks assigned</span>
+      </div>
+    </section>
+
+    <!-- SuperAdmin Operational Panels Grid -->
+    <div class="dashboard-grid">
+      <!-- Left: Pipeline Stage Breakdown -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Enquiry Pipeline Velocity</h2>
+          <button type="button" class="btn-text-action" (click)="navigateTo('/admin/enquiries')">
+            View All Enquiries →
+          </button>
+        </div>
+
+        <div class="pipeline-flow">
+          <div class="pipeline-step" (click)="navigateToEnquiriesTab(1)">
+            <span class="step-num">1</span>
+            <div class="step-info">
+              <span class="step-name">Common Queue</span>
+              <span class="step-desc">Unassigned cases</span>
+            </div>
+            <span class="step-count badge-amber">{{ enquiryMetrics()?.commonQueueCount || 0 }}</span>
+          </div>
+
+          <div class="pipeline-step" (click)="navigateToEnquiriesTab(4)">
+            <span class="step-num">2</span>
+            <div class="step-info">
+              <span class="step-name">Quote In-Progress</span>
+              <span class="step-desc">Staff preparing quotes</span>
+            </div>
+            <span class="step-count badge-blue">{{ enquiryMetrics()?.quoteCount || 0 }}</span>
+          </div>
+
+          <div class="pipeline-step" (click)="navigateToEnquiriesTab(5)">
+            <span class="step-num">3</span>
+            <div class="step-info">
+              <span class="step-name">Quoted</span>
+              <span class="step-desc">With client / agent</span>
+            </div>
+            <span class="step-count badge-teal">{{ enquiryMetrics()?.quotedCount || 0 }}</span>
+          </div>
+
+          <div class="pipeline-step" (click)="navigateToEnquiriesTab(6)">
+            <span class="step-num">4</span>
+            <div class="step-info">
+              <span class="step-name">Policy In-Progress</span>
+              <span class="step-desc">Payment & verification</span>
+            </div>
+            <span class="step-count badge-purple">{{ enquiryMetrics()?.policyCount || 0 }}</span>
+          </div>
+
+          <div class="pipeline-step" (click)="navigateToEnquiriesTab(7)">
+            <span class="step-num">5</span>
+            <div class="step-info">
+              <span class="step-name">Policies Issued</span>
+              <span class="step-desc">Completed conversions</span>
+            </div>
+            <span class="step-count badge-green">{{ enquiryMetrics()?.issuedPolicyCount || 0 }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Pending Agent Onboarding & Quick Actions -->
+      <div class="panel-column">
+        <!-- Pending Agent Approvals -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Pending Agent Registrations ({{ pendingAgents().length }})</h2>
+            <button type="button" class="btn-text-action" (click)="navigateTo('/admin/agents')">
+              Manage Agents →
+            </button>
+          </div>
+
+          @if (pendingAgents().length) {
+            <div class="list-feed">
+              @for (agent of pendingAgents(); track agent.accountId) {
+                <div class="feed-item" (click)="navigateTo('/admin/agents/' + agent.accountId)">
+                  <div class="feed-main">
+                    <span class="feed-title">{{ agent.agencyName || agent.agentName || 'Unnamed Agent' }}</span>
+                    <span class="feed-sub">{{ agent.phoneNumber || agent.email }}</span>
+                  </div>
+                  <span class="badge-pending">Pending Approval</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              <span class="empty-icon">✓</span>
+              <span>No pending self-registered agents awaiting approval.</span>
+            </div>
+          }
+        </section>
+
+        <!-- Executive Quick Shortcuts -->
+        <section class="panel quick-shortcuts-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Executive Shortcuts</h2>
+          </div>
+          <div class="shortcuts-grid">
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/enquiries')">
+              <span class="shortcut-icon">📋</span>
+              <span class="shortcut-title">Enquiries</span>
+              <span class="shortcut-desc">Track active queues</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/agents')">
+              <span class="shortcut-icon">👥</span>
+              <span class="shortcut-title">Agents</span>
+              <span class="shortcut-desc">Manage agency network</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/transactions')">
+              <span class="shortcut-icon">💳</span>
+              <span class="shortcut-title">Ledger</span>
+              <span class="shortcut-desc">Bank transactions</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/reports')">
+              <span class="shortcut-icon">📊</span>
+              <span class="shortcut-title">Reports</span>
+              <span class="shortcut-desc">Business analytics</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  }
+
+  <!-- ========================================================================= -->
+  <!-- ROLE VIEW 2: SUPERVISOR (Operations & Team Workload Lead)                 -->
+  <!-- ========================================================================= -->
+  @if (!isLoading() && isSupervisor()) {
+    <!-- Supervisor Metric Tiles Ribbon -->
+    <section class="metrics-ribbon" aria-label="Operations Performance Indicators">
+      <div class="metric-card metric-alert">
+        <div class="metric-head">
+          <span class="metric-label">Common Queue</span>
+          <span class="metric-badge-amber">Needs Assignment</span>
+        </div>
+        <div class="metric-value">
+          {{ executiveMetrics()?.totalUnassignedCount || enquiryMetrics()?.commonQueueCount || 0 }}
+        </div>
+        <span class="metric-sub">Unassigned incoming enquiries</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Team Active Tasks</span>
+          <span class="metric-badge-blue">In Progress</span>
+        </div>
+        <div class="metric-value">
+          {{ staffMetrics()?.totalActiveTask || 0 }}
+        </div>
+        <span class="metric-sub">Across all working staff</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Completed Policies</span>
+          <span class="metric-badge-green">Finalized</span>
+        </div>
+        <div class="metric-value">
+          {{ staffMetrics()?.totalCompletedTask || enquiryMetrics()?.issuedPolicyCount || 0 }}
+        </div>
+        <span class="metric-sub">Successfully issued</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Active Staff</span>
+          <span class="metric-icon-pill">Team Status</span>
+        </div>
+        <div class="metric-value">
+          {{ staffMetrics()?.activeEmployees || 0 }} <span class="metric-dim">/ {{ staffMetrics()?.totalEmployees || 0 }}</span>
+        </div>
+        <span class="metric-sub">Operational capacity</span>
+      </div>
+    </section>
+
+    <!-- Supervisor Operational Panels Grid -->
+    <div class="dashboard-grid">
+      <!-- Left: Common Queue Immediate Assignment Feed -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Unassigned Common Queue Feed ({{ commonQueueItems().length }})</h2>
+          <button type="button" class="btn-text-action" (click)="navigateToEnquiriesTab(1)">
+            Open Queue →
+          </button>
+        </div>
+
+        @if (commonQueueItems().length) {
+          <div class="compact-table-wrap">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Enquiry #</th>
+                  <th>Customer</th>
+                  <th>Product</th>
+                  <th>Created</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of commonQueueItems(); track item.enquiryId) {
+                  <tr>
+                    <td class="font-mono">{{ item.vehicleNumber || item.enquiryId.slice(0, 8) }}</td>
+                    <td><strong>{{ item.customerName }}</strong></td>
+                    <td>{{ item.insuranceType }}</td>
+                    <td class="text-dim">{{ item.submittedOn | date:'dd MMM, HH:mm' }}</td>
+                    <td>
+                      <button type="button" class="btn-table-action" (click)="navigateToEnquiry(item.enquiryId)">
+                        Assign / Open
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <span class="empty-icon">✓</span>
+            <span>No unassigned enquiries in Common Queue! Good job.</span>
+          </div>
+        }
+      </section>
+
+      <!-- Right: Workflow Bottleneck & Team Allocation -->
+      <div class="panel-column">
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Pipeline Stage Bottlenecks</h2>
+          </div>
+          <div class="pipeline-flow">
+            <div class="pipeline-step" (click)="navigateToEnquiriesTab(4)">
+              <div class="step-info">
+                <span class="step-name">Quotes to Prepare</span>
+                <span class="step-desc">Awaiting quotation draft</span>
+              </div>
+              <span class="step-count badge-blue">{{ enquiryMetrics()?.quoteCount || 0 }}</span>
+            </div>
+
+            <div class="pipeline-step" (click)="navigateToEnquiriesTab(5)">
+              <div class="step-info">
+                <span class="step-name">Quoted Proposals</span>
+                <span class="step-desc">Awaiting customer approval</span>
+              </div>
+              <span class="step-count badge-teal">{{ enquiryMetrics()?.quotedCount || 0 }}</span>
+            </div>
+
+            <div class="pipeline-step" (click)="navigateToEnquiriesTab(6)">
+              <div class="step-info">
+                <span class="step-name">Policy In-Progress</span>
+                <span class="step-desc">Payment verification</span>
+              </div>
+              <span class="step-count badge-purple">{{ enquiryMetrics()?.policyCount || 0 }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Supervisor Quick Shortcuts -->
+        <section class="panel quick-shortcuts-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Operations Shortcuts</h2>
+          </div>
+          <div class="shortcuts-grid">
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/employees')">
+              <span class="shortcut-icon">👥</span>
+              <span class="shortcut-title">Employees</span>
+              <span class="shortcut-desc">Manage staff rights</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateToEnquiriesTab(1)">
+              <span class="shortcut-icon">📥</span>
+              <span class="shortcut-title">Queue</span>
+              <span class="shortcut-desc">Assign incoming cases</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/reports')">
+              <span class="shortcut-icon">📈</span>
+              <span class="shortcut-title">Reports</span>
+              <span class="shortcut-desc">Staff throughput</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateTo('/admin/agents')">
+              <span class="shortcut-icon">🤝</span>
+              <span class="shortcut-title">Agents</span>
+              <span class="shortcut-desc">Agent directory</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  }
+
+  <!-- ========================================================================= -->
+  <!-- ROLE VIEW 3: ADMINEMPLOYEE (Personal Task Workdesk)                       -->
+  <!-- ========================================================================= -->
+  @if (!isLoading() && isAdminEmployee()) {
+    <!-- Employee Personal Metric Ribbon -->
+    <section class="metrics-ribbon" aria-label="Personal Workdesk Key Indicators">
+      <div class="metric-card metric-primary">
+        <div class="metric-head">
+          <span class="metric-label">My Open Tasks</span>
+          <span class="metric-badge-blue">Assigned to Me</span>
+        </div>
+        <div class="metric-value">
+          {{ enquiryMetrics()?.myTaskCount || myTaskItems().length || 0 }}
+        </div>
+        <span class="metric-sub">Cases currently on your desk</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">My Quotes in Queue</span>
+          <span class="metric-icon-pill">Pending</span>
+        </div>
+        <div class="metric-value">
+          {{ enquiryMetrics()?.quoteCount || 0 }}
+        </div>
+        <span class="metric-sub">Cases awaiting quotation draft</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">My Policies in Queue</span>
+          <span class="metric-icon-pill">Issuance</span>
+        </div>
+        <div class="metric-value">
+          {{ enquiryMetrics()?.policyCount || 0 }}
+        </div>
+        <span class="metric-sub">Payment verification & issuance</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">My Policies Issued</span>
+          <span class="metric-badge-green">Completed</span>
+        </div>
+        <div class="metric-value">
+          {{ enquiryMetrics()?.issuedPolicyCount || 0 }}
+        </div>
+        <span class="metric-sub">Successfully issued by you</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-label">Available to Claim</span>
+          <span class="metric-badge-gray">Common Queue</span>
+        </div>
+        <div class="metric-value">
+          {{ enquiryMetrics()?.commonQueueCount || commonQueueItems().length || 0 }}
+        </div>
+        <span class="metric-sub">Unassigned cases in pool</span>
+      </div>
+    </section>
+
+    <!-- Employee Workdesk Sections -->
+    <div class="dashboard-grid">
+      <!-- Left: My Active Tasks Worklist -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">My Urgent Tasks ({{ myTaskItems().length }})</h2>
+          <button type="button" class="btn-text-action" (click)="navigateToEnquiriesTab(3)">
+            View My Tasks Tab →
+          </button>
+        </div>
+
+        @if (myTaskItems().length) {
+          <div class="compact-table-wrap">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Enquiry #</th>
+                  <th>Customer</th>
+                  <th>Product</th>
+                  <th>Assigned</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (task of myTaskItems(); track task.enquiryId) {
+                  <tr>
+                    <td class="font-mono"><strong>{{ task.vehicleNumber || task.enquiryId.slice(0, 8) }}</strong></td>
+                    <td>{{ task.customerName }}</td>
+                    <td>{{ task.insuranceType }}</td>
+                    <td class="text-dim">{{ (task.submittedOn || task.createdAt) | date:'dd MMM, HH:mm' }}</td>
+                    <td>
+                      <button type="button" class="btn-table-action btn-action-primary" (click)="navigateToEnquiry(task.enquiryId)">
+                        Work on Case →
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <span class="empty-icon">✓</span>
+            <span>You have no pending tasks assigned right now. Claim a case below!</span>
+          </div>
+        }
+      </section>
+
+      <!-- Right: Common Queue Claim Table & Quick Links -->
+      <div class="panel-column">
+        <!-- Common Queue Available to Claim -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Available in Common Queue ({{ commonQueueItems().length }})</h2>
+            <button type="button" class="btn-text-action" (click)="navigateToEnquiriesTab(1)">
+              Browse Queue →
+            </button>
+          </div>
+
+          @if (commonQueueItems().length) {
+            <div class="list-feed">
+              @for (item of commonQueueItems(); track item.enquiryId) {
+                <div class="feed-item" (click)="navigateToEnquiry(item.enquiryId)">
+                  <div class="feed-main">
+                    <span class="feed-title">{{ item.customerName }} ({{ item.vehicleNumber || item.enquiryId.slice(0, 8) }})</span>
+                    <span class="feed-sub">{{ item.insuranceType }} · {{ item.submittedOn | date:'dd MMM, HH:mm' }}</span>
+                  </div>
+                  <button type="button" class="btn-claim-pill">Claim Task</button>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              <span class="empty-icon">✓</span>
+              <span>No unassigned cases waiting in the queue.</span>
+            </div>
+          }
+        </section>
+
+        <!-- Employee Quick Desk Shortcuts -->
+        <section class="panel quick-shortcuts-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Workdesk Shortcuts</h2>
+          </div>
+          <div class="shortcuts-grid">
+            <button type="button" class="shortcut-btn" (click)="navigateToEnquiriesTab(3)">
+              <span class="shortcut-icon">🎯</span>
+              <span class="shortcut-title">My Tasks</span>
+              <span class="shortcut-desc">All cases assigned to you</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateToEnquiriesTab(4)">
+              <span class="shortcut-icon">📝</span>
+              <span class="shortcut-title">My Quotes</span>
+              <span class="shortcut-desc">Draft proposals</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateToEnquiriesTab(6)">
+              <span class="shortcut-icon">📄</span>
+              <span class="shortcut-title">My Policies</span>
+              <span class="shortcut-desc">Issue policy documents</span>
+            </button>
+            <button type="button" class="shortcut-btn" (click)="navigateToEnquiriesTab(1)">
+              <span class="shortcut-icon">📥</span>
+              <span class="shortcut-title">Common Queue</span>
+              <span class="shortcut-desc">Pick unassigned tasks</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  }
+</div>

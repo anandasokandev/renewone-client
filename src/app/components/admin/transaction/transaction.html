@@ -1,70 +1,349 @@
 <main class="transactions-page">
   <header class="page-header">
-    <div><p class="eyebrow">FINANCE · BANK LEDGER</p><h1>Transactions</h1><p class="page-description">Review bank activity across accounts, filter the ledger, and export a complete report.</p></div>
-    <button type="button" class="button button-primary" (click)="manualModalOpen.set(true)">+ Record transaction</button>
+    <div class="header-titles">
+      <h1>Transactions</h1>
+    </div>
+    <button type="button" class="button button-primary record-btn" (click)="manualModalOpen.set(true)">
+      <span class="plus-icon">+</span> Record
+    </button>
   </header>
 
   @if (notice()) { <div class="notice success" role="status">{{ notice() }}</div> }
   @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
 
+  <!-- Summary Cards -->
   <section class="summary-grid" aria-label="Filtered transaction totals">
-    <article class="summary-card"><span>Transactions</span><strong>{{ summary()?.totalTransactions ?? totalRecords() }}</strong></article>
-    <article class="summary-card"><span>Total credited</span><strong class="credit">{{ summary()?.totalCredited ?? 0 | currency:'INR':'symbol':'1.2-2' }}</strong></article>
-    <article class="summary-card"><span>Total debited</span><strong class="debit">{{ summary()?.totalDebited ?? 0 | currency:'INR':'symbol':'1.2-2' }}</strong></article>
-    <article class="summary-card"><span>Net cash flow</span><strong>{{ (summary()?.totalCredited ?? 0) - (summary()?.totalDebited ?? 0) | currency:'INR':'symbol':'1.2-2' }}</strong></article>
+    <article class="summary-card">
+      <span class="summary-label">Transactions</span>
+      <strong class="summary-value">{{ summary()?.totalTransactions ?? totalRecords() }}</strong>
+    </article>
+    <article class="summary-card">
+      <span class="summary-label">Credited</span>
+      <strong class="summary-value credit">{{ summary()?.totalCredited ?? 0 | currency:'INR':'symbol':'1.0-2' }}</strong>
+    </article>
+    <article class="summary-card">
+      <span class="summary-label">Debited</span>
+      <strong class="summary-value debit">{{ summary()?.totalDebited ?? 0 | currency:'INR':'symbol':'1.0-2' }}</strong>
+    </article>
+    <article class="summary-card">
+      <span class="summary-label">Net Flow</span>
+      <strong class="summary-value" [class.credit]="((summary()?.totalCredited ?? 0) - (summary()?.totalDebited ?? 0)) >= 0" [class.debit]="((summary()?.totalCredited ?? 0) - (summary()?.totalDebited ?? 0)) < 0">
+        {{ (summary()?.totalCredited ?? 0) - (summary()?.totalDebited ?? 0) | currency:'INR':'symbol':'1.0-2' }}
+      </strong>
+    </article>
   </section>
 
+  <!-- Filters Panel -->
   <section class="panel filters-panel" aria-labelledby="filters-title">
-    <div class="panel-heading"><div><p class="eyebrow">LEDGER</p><h2 id="filters-title">Filter transactions</h2></div><div class="report-actions"><button type="button" class="button button-secondary" (click)="exportReport('csv')" [disabled]="!!exporting()">{{ exporting() === 'csv' ? 'Preparing…' : 'CSV' }}</button><button type="button" class="button button-secondary" (click)="exportReport('excel')" [disabled]="!!exporting()">{{ exporting() === 'excel' ? 'Preparing…' : 'Excel' }}</button><button type="button" class="button button-secondary" (click)="exportReport('pdf')" [disabled]="!!exporting()">{{ exporting() === 'pdf' ? 'Preparing…' : 'PDF / Print' }}</button></div></div>
-    <div class="filters-grid">
-      <label class="field field-wide">Search<input type="search" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Description, category, bank or account number"></label>
-      <label class="field">Bank account<select [value]="bankAccountId()" (change)="bankAccountId.set($any($event.target).value)"><option value="">All bank accounts</option>@for (account of accounts(); track account.id) { <option [value]="account.id">{{ account.accountName }} · {{ account.bankName }} · {{ account.accountNumber }}</option> }</select></label>
-      <label class="field">Transaction type<select [value]="transactionType()" (change)="transactionType.set($any($event.target).value)"><option value="">All types</option><option value="Credit">Credit</option><option value="Debit">Debit</option></select></label>
-      <label class="field">Category<input list="transaction-categories" [value]="category()" (input)="category.set($any($event.target).value)" placeholder="All categories"><datalist id="transaction-categories">@for (value of categories; track value) { <option [value]="value"></option> }</datalist></label>
-      <label class="field">Agency User ID<input type="text" [value]="userIdFilter()" (input)="userIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">Vendor ID<input type="text" [value]="vendorIdFilter()" (input)="vendorIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">Policy payment ID<input type="text" [value]="policyPaymentIdFilter()" (input)="policyPaymentIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">Transaction ID<input type="text" [value]="transactionIdFilter()" (input)="transactionIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">Enquiry ID<input type="text" [value]="enquiryIdFilter()" (input)="enquiryIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">Admin Employee ID<input type="text" [value]="employeeIdFilter()" (input)="employeeIdFilter.set($any($event.target).value)" placeholder="Optional UUID"></label>
-      <label class="field">From date<input type="date" [value]="fromDate()" (input)="fromDate.set($any($event.target).value)"></label>
-      <label class="field">To date<input type="date" [value]="toDate()" (input)="toDate.set($any($event.target).value)"></label>
-      <label class="field">Minimum amount<input type="number" min="0" step="0.01" [value]="minAmount()" (input)="minAmount.set($any($event.target).value)"></label>
-      <label class="field">Maximum amount<input type="number" min="0" step="0.01" [value]="maxAmount()" (input)="maxAmount.set($any($event.target).value)"></label>
-      <label class="field">Sort by<select [value]="sortBy()" (change)="sortBy.set($any($event.target).value)"><option value="date">Transaction date</option><option value="amount">Amount</option></select></label>
-      <label class="field">Order<select [value]="sortOrder()" (change)="sortOrder.set($any($event.target).value)"><option value="desc">Newest / highest first</option><option value="asc">Oldest / lowest first</option></select></label>
+    <div class="panel-heading">
+      <h2 id="filters-title">Filters</h2>
+      <div class="report-actions">
+        <button type="button" class="button button-secondary export-btn" (click)="exportReport('csv')" [disabled]="!!exporting()">
+          {{ exporting() === 'csv' ? '…' : 'CSV' }}
+        </button>
+        <button type="button" class="button button-secondary export-btn" (click)="exportReport('excel')" [disabled]="!!exporting()">
+          {{ exporting() === 'excel' ? '…' : 'Excel' }}
+        </button>
+        <button type="button" class="button button-secondary export-btn" (click)="exportReport('pdf')" [disabled]="!!exporting()">
+          {{ exporting() === 'pdf' ? '…' : 'PDF' }}
+        </button>
+      </div>
     </div>
-    <div class="filter-actions"><button type="button" class="button button-primary" (click)="applyFilters()">Apply filters</button><button type="button" class="button button-tertiary" (click)="resetFilters()">Reset</button></div>
-  </section>
 
-  <section class="panel ledger-panel" aria-labelledby="ledger-title">
-    <div class="panel-heading"><div><p class="eyebrow">{{ totalRecords() }} RECORDS</p><h2 id="ledger-title">Bank transaction ledger</h2></div><label class="page-size">Rows<select [value]="pageSize()" (change)="changePageSize($any($event.target).value)"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label></div>
-    @if (loading()) { <div class="state" role="status">Loading transactions…</div> }
-    @else if (transactions().length) {
-      <div class="table-wrap"><table><thead><tr><th><button type="button" class="sort-button" (click)="setSort('date')">DATE {{ sortBy() === 'date' ? (sortOrder() === 'asc' ? '↑' : '↓') : '' }}</button></th><th>BANK ACCOUNT</th><th>TYPE</th><th><button type="button" class="sort-button" (click)="setSort('amount')">AMOUNT {{ sortBy() === 'amount' ? (sortOrder() === 'asc' ? '↑' : '↓') : '' }}</button></th><th>CATEGORY</th><th>DESCRIPTION</th><th>SOURCE</th><th>AGENCY USER ID</th><th>ADMIN EMPLOYEE ID</th><th>ENQUIRY ID</th></tr></thead><tbody>
-        @for (row of transactions(); track row.id) {
-          <tr><td>{{ row.transactionDate | date:'medium' }}</td><td><strong>{{ accountLabel(row.bankAccountId) }}</strong><small>{{ row.bankName }} · {{ row.accountNumberMasked }}</small></td><td><span class="type-pill" [class.credit-pill]="row.transactionType.toLowerCase() === 'credit'" [class.debit-pill]="row.transactionType.toLowerCase() === 'debit'">{{ row.transactionType }}</span></td><td class="amount" [class.credit]="row.transactionType.toLowerCase() === 'credit'" [class.debit]="row.transactionType.toLowerCase() === 'debit'">{{ row.transactionType.toLowerCase() === 'credit' ? '+' : '−' }}{{ row.amount | currency:'INR':'symbol':'1.2-2' }}</td><td>{{ row.category }}</td><td class="description-cell">{{ row.description }}</td><td class="source-cell">{{ sourceReference(row) }}</td><td class="id-cell">{{ row.userId || '—' }}</td><td class="id-cell">{{ row.employeeId || '—' }}</td><td class="id-cell">{{ row.enquiryId || '—' }}</td></tr>
+    <div class="filters-grid">
+      <!-- Search (Full Width) -->
+      <label class="field field-wide">
+        <span>Search</span>
+        <input type="search" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Description, category, bank, account">
+      </label>
+
+      <!-- Bank Account -->
+      <label class="field">
+        <span>Bank account</span>
+        <select [value]="bankAccountId()" (change)="bankAccountId.set($any($event.target).value)">
+          <option value="">All bank accounts</option>
+          @for (account of accounts(); track account.id) {
+            <option [value]="account.id">{{ account.accountName }} · {{ account.bankName }} ({{ account.accountNumber }})</option>
+          }
+        </select>
+      </label>
+
+      <!-- Transaction Type -->
+      <label class="field">
+        <span>Type</span>
+        <select [value]="transactionType()" (change)="transactionType.set($any($event.target).value)">
+          <option value="">All types</option>
+          <option value="Credit">Credit</option>
+          <option value="Debit">Debit</option>
+        </select>
+      </label>
+
+      <!-- Category -->
+      <label class="field">
+        <span>Category</span>
+        <input list="transaction-categories" [value]="category()" (input)="category.set($any($event.target).value)" placeholder="All categories">
+        <datalist id="transaction-categories">
+          @for (value of categories; track value) {
+            <option [value]="value"></option>
+          }
+        </datalist>
+      </label>
+
+      <!-- Dates -->
+      <label class="field">
+        <span>From date</span>
+        <input type="date" [value]="fromDate()" (input)="fromDate.set($any($event.target).value)">
+      </label>
+      <label class="field">
+        <span>To date</span>
+        <input type="date" [value]="toDate()" (input)="toDate.set($any($event.target).value)">
+      </label>
+
+      <!-- Collapsible Advanced Filters -->
+      @if (showMoreFilters()) {
+        <label class="field">
+          <span>Min amount</span>
+          <input type="number" min="0" step="0.01" [value]="minAmount()" (input)="minAmount.set($any($event.target).value)" placeholder="0.00">
+        </label>
+        <label class="field">
+          <span>Max amount</span>
+          <input type="number" min="0" step="0.01" [value]="maxAmount()" (input)="maxAmount.set($any($event.target).value)" placeholder="0.00">
+        </label>
+        <label class="field">
+          <span>Sort by</span>
+          <select [value]="sortBy()" (change)="sortBy.set($any($event.target).value)">
+            <option value="date">Date</option>
+            <option value="amount">Amount</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Order</span>
+          <select [value]="sortOrder()" (change)="sortOrder.set($any($event.target).value)">
+            <option value="desc">Newest / Highest</option>
+            <option value="asc">Oldest / Lowest</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Agency User ID</span>
+          <input type="text" [value]="userIdFilter()" (input)="userIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+        <label class="field">
+          <span>Vendor ID</span>
+          <input type="text" [value]="vendorIdFilter()" (input)="vendorIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+        <label class="field">
+          <span>Policy payment ID</span>
+          <input type="text" [value]="policyPaymentIdFilter()" (input)="policyPaymentIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+        <label class="field">
+          <span>Transaction ID</span>
+          <input type="text" [value]="transactionIdFilter()" (input)="transactionIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+        <label class="field">
+          <span>Enquiry ID</span>
+          <input type="text" [value]="enquiryIdFilter()" (input)="enquiryIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+        <label class="field">
+          <span>Admin Employee ID</span>
+          <input type="text" [value]="employeeIdFilter()" (input)="employeeIdFilter.set($any($event.target).value)" placeholder="UUID">
+        </label>
+      }
+    </div>
+
+    <div class="filter-actions">
+      <button type="button" class="button button-tertiary toggle-more-btn" (click)="showMoreFilters.set(!showMoreFilters())">
+        <span>{{ showMoreFilters() ? '− Less filters' : '+ More filters' }}</span>
+        @if (hasAdvancedFilters() && !showMoreFilters()) {
+          <span class="active-dot" title="Active advanced filters">•</span>
         }
-      </tbody></table></div>
-      <footer class="pagination"><span>Page {{ page() }} of {{ totalPages() }} · {{ totalRecords() }} transactions</span><div><button type="button" class="button button-secondary" (click)="loadTransactions(page() - 1)" [disabled]="page() <= 1 || loading()">Previous</button><button type="button" class="button button-secondary" (click)="loadTransactions(page() + 1)" [disabled]="page() >= totalPages() || loading()">Next</button></div></footer>
-    } @else { <div class="empty-state">No transactions match these filters.</div> }
+      </button>
+
+      <div class="action-buttons">
+        <button type="button" class="button button-primary" (click)="applyFilters()">Apply</button>
+        <button type="button" class="button button-tertiary" (click)="resetFilters()">Reset</button>
+      </div>
+    </div>
   </section>
 
+  <!-- Ledger Panel -->
+  <section class="panel ledger-panel" aria-labelledby="ledger-title">
+    <div class="panel-heading">
+      <h2 id="ledger-title">Ledger ({{ totalRecords() }})</h2>
+      <label class="page-size">
+        <span>Rows</span>
+        <select [value]="pageSize()" (change)="changePageSize($any($event.target).value)">
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+    </div>
+
+    @if (loading()) {
+      <div class="state" role="status">Loading transactions…</div>
+    } @else if (transactions().length) {
+      <!-- Mobile Listing: Compact Card Format (Takes less area, contains all info) -->
+      <div class="mobile-listing" aria-label="Transaction card list">
+        @for (row of transactions(); track row.id) {
+          <article class="mobile-tx-card">
+            <!-- Row 1: Type + Bank Account on left, Amount on right -->
+            <div class="tx-card-row-top">
+              <div class="tx-card-type-acc">
+                <span class="type-pill" [class.credit-pill]="row.transactionType.toLowerCase() === 'credit'" [class.debit-pill]="row.transactionType.toLowerCase() === 'debit'">
+                  {{ row.transactionType }}
+                </span>
+                <span class="tx-account-name">{{ accountLabel(row.bankAccountId) }}</span>
+              </div>
+              <span class="amount" [class.credit]="row.transactionType.toLowerCase() === 'credit'" [class.debit]="row.transactionType.toLowerCase() === 'debit'">
+                {{ row.transactionType.toLowerCase() === 'credit' ? '+' : '−' }}{{ row.amount | currency:'INR':'symbol':'1.2-2' }}
+              </span>
+            </div>
+
+            <!-- Row 2: Bank details + Date -->
+            <div class="tx-card-row-sub">
+              <span class="tx-bank-detail">{{ row.bankName }} · {{ row.accountNumberMasked }}</span>
+              <span class="tx-date">{{ row.transactionDate | date:'dd MMM, HH:mm' }}</span>
+            </div>
+
+            <!-- Row 3: Category & Description -->
+            <div class="tx-card-row-desc">
+              <span class="tx-category-tag">{{ row.category }}</span>
+              <span class="tx-desc-text" [title]="row.description">{{ row.description }}</span>
+            </div>
+
+            <!-- Row 4: Source & All IDs (Compact micro-chips) -->
+            <div class="tx-card-meta">
+              <span class="meta-chip"><span class="meta-tag">Src:</span> {{ sourceReference(row) }}</span>
+              @if (row.userId) {
+                <span class="meta-chip"><span class="meta-tag">User:</span> {{ row.userId }}</span>
+              }
+              @if (row.employeeId) {
+                <span class="meta-chip"><span class="meta-tag">Emp:</span> {{ row.employeeId }}</span>
+              }
+              @if (row.enquiryId) {
+                <span class="meta-chip"><span class="meta-tag">Enq:</span> {{ row.enquiryId }}</span>
+              }
+            </div>
+          </article>
+        }
+      </div>
+
+      <!-- Desktop Table View -->
+      <div class="table-wrap desktop-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><button type="button" class="sort-button" (click)="setSort('date')">DATE {{ sortBy() === 'date' ? (sortOrder() === 'asc' ? '↑' : '↓') : '' }}</button></th>
+              <th>BANK ACCOUNT</th>
+              <th>TYPE</th>
+              <th><button type="button" class="sort-button" (click)="setSort('amount')">AMOUNT {{ sortBy() === 'amount' ? (sortOrder() === 'asc' ? '↑' : '↓') : '' }}</button></th>
+              <th>CATEGORY</th>
+              <th>DESCRIPTION</th>
+              <th>SOURCE</th>
+              <th>AGENCY USER ID</th>
+              <th>ADMIN EMPLOYEE ID</th>
+              <th>ENQUIRY ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of transactions(); track row.id) {
+              <tr>
+                <td>{{ row.transactionDate | date:'dd MMM yyyy, HH:mm' }}</td>
+                <td><strong>{{ accountLabel(row.bankAccountId) }}</strong><small>{{ row.bankName }} · {{ row.accountNumberMasked }}</small></td>
+                <td><span class="type-pill" [class.credit-pill]="row.transactionType.toLowerCase() === 'credit'" [class.debit-pill]="row.transactionType.toLowerCase() === 'debit'">{{ row.transactionType }}</span></td>
+                <td class="amount" [class.credit]="row.transactionType.toLowerCase() === 'credit'" [class.debit]="row.transactionType.toLowerCase() === 'debit'">{{ row.transactionType.toLowerCase() === 'credit' ? '+' : '−' }}{{ row.amount | currency:'INR':'symbol':'1.2-2' }}</td>
+                <td><span class="tx-category-tag">{{ row.category }}</span></td>
+                <td class="description-cell">{{ row.description }}</td>
+                <td class="source-cell">{{ sourceReference(row) }}</td>
+                <td class="id-cell">{{ row.userId || '—' }}</td>
+                <td class="id-cell">{{ row.employeeId || '—' }}</td>
+                <td class="id-cell">{{ row.enquiryId || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="pagination">
+        <span class="pagination-info">Page {{ page() }} of {{ totalPages() }} · {{ totalRecords() }} total</span>
+        <div class="pagination-buttons">
+          <button type="button" class="button button-secondary" (click)="loadTransactions(page() - 1)" [disabled]="page() <= 1 || loading()">Previous</button>
+          <button type="button" class="button button-secondary" (click)="loadTransactions(page() + 1)" [disabled]="page() >= totalPages() || loading()">Next</button>
+        </div>
+      </footer>
+    } @else {
+      <div class="empty-state">No transactions match these filters.</div>
+    }
+  </section>
+
+  <!-- Manual Transaction Modal -->
   @if (manualModalOpen()) {
     <div class="modal-backdrop" (click)="manualModalOpen.set(false)" role="presentation">
       <section class="manual-modal" role="dialog" aria-modal="true" aria-labelledby="manual-title" (click)="$event.stopPropagation()">
-        <header class="modal-heading"><div><p class="eyebrow">BANK ACCOUNT ADJUSTMENT</p><h2 id="manual-title">Record a transaction</h2><p>Balance changes and the transaction entry are saved together.</p></div><button type="button" class="close-button" (click)="manualModalOpen.set(false)" [disabled]="submitting()" aria-label="Close">×</button></header>
+        <header class="modal-heading">
+          <div>
+            <h2 id="manual-title">Record transaction</h2>
+          </div>
+          <button type="button" class="close-button" (click)="manualModalOpen.set(false)" [disabled]="submitting()" aria-label="Close">×</button>
+        </header>
         <form [formGroup]="manualForm" (ngSubmit)="saveManualTransaction()" novalidate>
           <div class="manual-grid">
-            <label class="field">Bank account <span class="required">*</span><select formControlName="bankAccountId"><option value="">{{ accountsLoading() ? 'Loading accounts…' : 'Select account' }}</option>@for (account of accounts(); track account.id) { @if (account.isActive) { <option [value]="account.id">{{ account.accountName }} · {{ account.bankName }} · {{ account.accountNumber }} ({{ account.currentBalance | currency:'INR':'symbol':'1.2-2' }})</option> } }</select>@if (manualForm.controls.bankAccountId.touched && manualForm.controls.bankAccountId.invalid) { <small>Select an account.</small> }</label>
-            <label class="field">Direction <span class="required">*</span><select formControlName="transactionType"><option value="Debit">Debit</option><option value="Credit">Credit</option></select></label>
-            <label class="field">Amount <span class="required">*</span><input type="number" min="0.01" step="0.01" formControlName="amount">@if (manualForm.controls.amount.touched && manualForm.controls.amount.invalid) { <small>Enter an amount greater than zero.</small> }</label>
-            <label class="field">Transaction date <span class="required">*</span><input type="date" formControlName="transactionDate"></label>
-            <label class="field">Category <span class="required">*</span><input type="text" formControlName="category" maxlength="80" list="manual-categories"><datalist id="manual-categories">@for (value of categories; track value) { <option [value]="value"></option> }</datalist></label>
-            <label class="field field-wide">Description / reason <span class="required">*</span><textarea rows="3" formControlName="description" maxlength="500"></textarea>@if (manualForm.controls.description.touched && manualForm.controls.description.invalid) { <small>Enter a description between 3 and 500 characters.</small> }</label>
+            <label class="field">
+              <span>Bank account <span class="required">*</span></span>
+              <select formControlName="bankAccountId">
+                <option value="">{{ accountsLoading() ? 'Loading…' : 'Select account' }}</option>
+                @for (account of accounts(); track account.id) {
+                  @if (account.isActive) {
+                    <option [value]="account.id">{{ account.accountName }} · {{ account.bankName }} ({{ account.currentBalance | currency:'INR':'symbol':'1.0-2' }})</option>
+                  }
+                }
+              </select>
+              @if (manualForm.controls.bankAccountId.touched && manualForm.controls.bankAccountId.invalid) {
+                <small>Select an account.</small>
+              }
+            </label>
+            <label class="field">
+              <span>Direction <span class="required">*</span></span>
+              <select formControlName="transactionType">
+                <option value="Debit">Debit</option>
+                <option value="Credit">Credit</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Amount <span class="required">*</span></span>
+              <input type="number" min="0.01" step="0.01" formControlName="amount">
+              @if (manualForm.controls.amount.touched && manualForm.controls.amount.invalid) {
+                <small>Enter an amount greater than 0.</small>
+              }
+            </label>
+            <label class="field">
+              <span>Date <span class="required">*</span></span>
+              <input type="date" formControlName="transactionDate">
+            </label>
+            <label class="field">
+              <span>Category <span class="required">*</span></span>
+              <input type="text" formControlName="category" maxlength="80" list="manual-categories">
+              <datalist id="manual-categories">
+                @for (value of categories; track value) {
+                  <option [value]="value"></option>
+                }
+              </datalist>
+            </label>
+            <label class="field field-wide">
+              <span>Description / reason <span class="required">*</span></span>
+              <textarea rows="2" formControlName="description" maxlength="500"></textarea>
+              @if (manualForm.controls.description.touched && manualForm.controls.description.invalid) {
+                <small>Enter a description between 3 and 500 characters.</small>
+              }
+            </label>
           </div>
           @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
-          <footer class="modal-actions"><button type="button" class="button button-secondary" (click)="manualModalOpen.set(false)" [disabled]="submitting()">Close</button><button type="submit" class="button button-primary" [disabled]="submitting() || accountsLoading()">{{ submitting() ? 'Saving…' : 'Save transaction' }}</button></footer>
+          <footer class="modal-actions">
+            <button type="button" class="button button-secondary" (click)="manualModalOpen.set(false)" [disabled]="submitting()">Close</button>
+            <button type="submit" class="button button-primary" [disabled]="submitting() || accountsLoading()">
+              {{ submitting() ? 'Saving…' : 'Save' }}
+            </button>
+          </footer>
         </form>
       </section>
     </div>

@@ -76,7 +76,7 @@ describe('BankAccountService', () => {
       expect(res.isSuccess).toBe(true);
     });
 
-    const req = httpMock.expectOne(`${environment.apiUrl}/bank-accounts/96abcd02/toggle-status`);
+    const req = httpMock.expectOne(`${environment.apiUrl}/bank-accounts/96abcd02/status`);
     expect(req.request.method).toBe('PUT');
     req.flush({
       isSuccess: true,
